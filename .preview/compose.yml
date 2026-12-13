@@ -1,0 +1,6 @@
+services:
+  web:
+    build: {context: .., dockerfile: .preview/Dockerfile}
+    healthcheck: {test: [CMD, wget, -qO-, "http://127.0.0.1:8080/"], interval: 1s, retries: 20}
+x-preview:
+  expose: {service: web, port: 8080}
