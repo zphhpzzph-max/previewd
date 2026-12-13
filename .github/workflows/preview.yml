@@ -1,0 +1,21 @@
+name: preview
+on:
+  pull_request_target:
+    types: [labeled, unlabeled, synchronize, reopened, closed]
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  preview:
+    if: >-
+      contains(github.event.pull_request.labels.*.name, 'preview') || github.event.label.name == 'preview' ||
+      (github.event.issue.pull_request && startsWith(github.event.comment.body, '/preview '))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: z-ph/previewd@bc4d882bd2b20fe76bcbd8eff880354d0a4d226f
+        with:
+          server: ${{ vars.PREVIEWD_SERVER }}
+          token: ${{ secrets.PREVIEWD_TOKEN }}
+          allow-forks: true

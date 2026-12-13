@@ -1,0 +1,29 @@
+# A previewd server for the acceptance test, on a runner behind a quick tunnel.
+name: server
+on:
+  workflow_dispatch:
+    inputs: {ref: {required: true}}
+permissions: {contents: read}
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {repository: z-ph/previewd, ref: "${{ inputs.ref }}"}
+      - run: ./deploy/install.sh </dev/null
+        env: {PREVIEWD_DOMAIN: preview.e2e.localhost, PREVIEWD_TOKEN: "${{ secrets.PREVIEWD_TOKEN }}", CHECK_SECONDS: 1}
+      - run: |
+          curl -sSfL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x cloudflared
+          ./cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8080 >cf.log 2>&1 &
+          for _ in $(seq 60); do url="$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' cf.log | head -1)"; [ -z "$url" ] || break; sleep 1; done
+          echo "::notice title=server::$url"
+          cd deploy
+          old=
+          while :; do
+            now="$(docker compose exec -T previewd previewd ls | tail -n +2 | while read -r pr status commit _ url; do
+              echo "$pr $status $commit $(curl -s -m 5 -H "Host: ${url#https://}" http://127.0.0.1:8080/)"; done)"
+            [ "$now" = "$old" ] || echo "$(date -u +%T) [${now:-no previews}]"
+            old="$now"; sleep 2
+          done
