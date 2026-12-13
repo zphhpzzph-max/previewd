@@ -3,7 +3,7 @@ name: server
 on:
   workflow_dispatch:
     inputs: {ref: {required: true}}
-permissions: {contents: read}
+permissions: {contents: read, statuses: write}
 jobs:
   server:
     runs-on: ubuntu-latest
@@ -13,12 +13,13 @@ jobs:
         with: {repository: z-ph/previewd, ref: "${{ inputs.ref }}"}
       - run: ./deploy/install.sh </dev/null
         env: {PREVIEWD_DOMAIN: preview.e2e.localhost, PREVIEWD_TOKEN: "${{ secrets.PREVIEWD_TOKEN }}", CHECK_SECONDS: 1}
-      - run: |
+      - env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
           curl -sSfL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
           chmod +x cloudflared
           ./cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8080 >cf.log 2>&1 &
           for _ in $(seq 60); do url="$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' cf.log | head -1)"; [ -z "$url" ] || break; sleep 1; done
-          echo "::notice title=server::$url"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context=server -f target_url="$url" --silent
           cd deploy
           old=
           while :; do
